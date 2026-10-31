@@ -71,14 +71,31 @@
     <div class="w-full bg-slate-800/60 border border-slate-700/50 rounded-2xl p-2 mb-3 flex items-center justify-between text-xs">
       <span class="text-slate-400 font-medium pl-1">Rest Interval:</span>
       <div class="flex space-x-1.5" id="rest-options-container">
-        <button type="button" data-rest="10" aria-pressed="false" class="px-2.5 py-1 rounded-lg border border-slate-700 bg-slate-900 text-slate-300 font-semibold transition-all focus-visible:ring-2 focus-visible:ring-indigo-400">10s</button>
+        <button type="button" data-rest="10" aria-pressed="true"  class="px-2.5 py-1 rounded-lg border border-slate-700 bg-slate-900 text-slate-300 font-semibold transition-all rest-pill-active focus-visible:ring-2 focus-visible:ring-indigo-400">10s</button>
         <button type="button" data-rest="15" aria-pressed="false" class="px-2.5 py-1 rounded-lg border border-slate-700 bg-slate-900 text-slate-300 font-semibold transition-all focus-visible:ring-2 focus-visible:ring-indigo-400">15s</button>
-        <button type="button" data-rest="30" aria-pressed="true"  class="px-2.5 py-1 rounded-lg border border-slate-700 bg-slate-900 text-slate-300 font-semibold transition-all rest-pill-active focus-visible:ring-2 focus-visible:ring-indigo-400">30s</button>
+        <button type="button" data-rest="30" aria-pressed="false" class="px-2.5 py-1 rounded-lg border border-slate-700 bg-slate-900 text-slate-300 font-semibold transition-all focus-visible:ring-2 focus-visible:ring-indigo-400">30s</button>
         <button type="button" data-rest="60" aria-pressed="false" class="px-2.5 py-1 rounded-lg border border-slate-700 bg-slate-900 text-slate-300 font-semibold transition-all focus-visible:ring-2 focus-visible:ring-indigo-400">1m</button>
       </div>
     </div>
 
-    <div class="w-full bg-slate-800/90 border border-slate-700/60 rounded-3xl p-5 flex flex-col items-center shadow-xl pyramid-glow relative overflow-hidden">
+    <!-- Overview panel (shown on first load, after routine switch, and after reset) -->
+    <section id="overview-panel" class="w-full bg-slate-800/90 border border-slate-700/60 rounded-3xl p-5 flex flex-col shadow-xl pyramid-glow">
+      <div class="flex items-center justify-between mb-1">
+        <h2 class="text-lg font-bold text-white">Routine Overview</h2>
+        <span id="overview-count" class="text-[11px] font-bold text-indigo-400 uppercase tracking-wider bg-indigo-950/80 px-2 py-0.5 rounded border border-indigo-800/50">6 steps</span>
+      </div>
+      <div class="flex items-baseline gap-2 my-3">
+        <span class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Estimated</span>
+        <span id="overview-estimate" class="text-3xl font-black text-amber-400 tracking-tight">≈ 9m 30s</span>
+      </div>
+      <ol id="overview-list" class="space-y-1 max-h-[42vh] overflow-y-auto pr-1 -mr-1"></ol>
+      <p class="text-[11px] text-slate-500 mt-3 leading-snug">
+        Estimate covers timer steps, rest intervals, and ≈2s per rep. Real pace may vary.
+      </p>
+    </section>
+
+    <!-- Exercise card (shown during workout) -->
+    <section id="exercise-card" class="w-full bg-slate-800/90 border border-slate-700/60 rounded-3xl p-5 flex-col items-center shadow-xl pyramid-glow relative overflow-hidden hidden">
       <div class="w-full flex justify-between items-start mb-2 z-10">
         <div>
           <span id="step-badge" class="text-xs font-bold text-indigo-400 uppercase tracking-widest bg-indigo-950/80 px-2.5 py-1 rounded-md border border-indigo-800/50">Step 1 of 6</span>
@@ -107,13 +124,13 @@
         </svg>
         <span id="timer-text" class="absolute text-2xl font-bold text-white tracking-tight">00:30</span>
       </div>
-    </div>
+    </section>
   </main>
 
   <footer class="w-full space-y-3 mb-2">
     <button type="button" id="btn-main"
       class="w-full py-4 rounded-2xl bg-indigo-600 hover:bg-indigo-500 active:scale-[0.98] transition-all font-bold text-lg text-white shadow-lg shadow-indigo-600/30 flex items-center justify-center space-x-2 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900 focus-visible:ring-indigo-300">
-      <span id="btn-main-text">Start Workout & Rest</span>
+      <span id="btn-main-text">Start Workout</span>
       <svg class="w-5 h-5 fill-current" viewBox="0 0 20 20" aria-hidden="true"><path d="M10.293 3.293a1 1 0 011.414 0l6 6a1 1 0 010 1.414l-6 6a1 1 0 01-1.414-1.414L14.586 11H3a1 1 0 110-2h11.586l-4.293-4.293a1 1 0 010-1.414z"/></svg>
     </button>
 
@@ -170,8 +187,8 @@
   const state = {
     key: 'pyramid',
     stepIndex: 0,
-    phase: 'idle',
-    restDuration: 30,
+    phase: 'overview',   // overview | idle | timer | paused | rest | done
+    restDuration: 10,
     workoutStart: null,
     elapsed: 0,
     deadline: null,
@@ -193,6 +210,11 @@
     statusText: $('workout-status-text'),
     mainTitle: $('routine-main-title'),
     steps: $('pyramid-steps-container'),
+    overviewPanel: $('overview-panel'),
+    overviewCount: $('overview-count'),
+    overviewEstimate: $('overview-estimate'),
+    overviewList: $('overview-list'),
+    exerciseCard: $('exercise-card'),
     badge: $('step-badge'),
     title: $('exercise-title'),
     target: $('exercise-target'),
@@ -229,6 +251,38 @@
     const mm = String(m).padStart(2, '0');
     const ss = String(sec).padStart(2, '0');
     return h > 0 ? `${String(h).padStart(2, '0')}:${mm}:${ss}` : `${mm}:${ss}`;
+  }
+
+  function formatEstimate(seconds) {
+    const s = Math.max(0, Math.round(seconds));
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const sec = s % 60;
+    if (h > 0) return `${h}h ${String(m).padStart(2, '0')}m`;
+    if (m > 0) return `${m}m ${String(sec).padStart(2, '0')}s`;
+    return `${sec}s`;
+  }
+
+  /* ----------------------------------------------------------- estimation */
+
+  const SECONDS_PER_REP = 2;
+  const SECONDS_PER_UNKNOWN_SET = 40;
+
+  function workSecondsFor(s) {
+    if (s.type === 'timer') return s.duration;
+    const setsMatch = /(\d+)\s*SETS?/i.exec(s.reps);
+    const repRange  = /(\d+)(?:\s*-\s*(\d+))?\s*REPS?/i.exec(s.reps);
+    const sets = setsMatch ? Number(setsMatch[1]) : 1;
+    const reps = repRange ? Number(repRange[2] || repRange[1]) : null;
+    if (reps == null) return sets * SECONDS_PER_UNKNOWN_SET;
+    return sets * reps * SECONDS_PER_REP;
+  }
+
+  function estimateTotalSeconds(restDuration) {
+    const steps = list();
+    const work  = steps.reduce((sum, s) => sum + workSecondsFor(s), 0);
+    const rests = Math.max(0, steps.length - 1) * restDuration;
+    return work + rests;
   }
 
   /* ---------------------------------------------------------------- audio */
@@ -386,29 +440,26 @@
     render();
   }
 
-  function resetWorkout() {
+  function showOverview() {
     stopTicker();
     stopAnimation();
     state.workoutStart = null;
     state.elapsed = 0;
     state.deadline = null;
-    goToStep(0);
+    state.remaining = 0;
+    state.total = 0;
+    state.stepIndex = 0;
+    state.phase = 'overview';
+    render();
   }
+
+  const resetWorkout = showOverview;
 
   function switchRoutine(key) {
     if (!ROUTINES[key] || key === state.key) return;
     state.key = key;
-    stopTicker();
-    stopAnimation();
-    state.workoutStart = null;
-    state.elapsed = 0;
-    state.deadline = null;
-    state.stepIndex = 0;
-    state.phase = 'idle';
-    state.total = 0;
-    state.remaining = 0;
     buildIndicators();
-    render();
+    showOverview();
   }
 
   function setRestDuration(seconds) {
@@ -422,8 +473,8 @@
       state.total = seconds;
       state.remaining = seconds;
       state.deadline = Date.now() + seconds * 1000;
-      render();
     }
+    render();
   }
 
   /* -------------------------------------------------------------- render */
@@ -440,10 +491,11 @@
 
   function renderIndicators() {
     const done = state.phase === 'done';
+    const overview = state.phase === 'overview';
     Array.from(els.steps.children).forEach((el, i) => {
       let cls = 'h-2.5 rounded-full transition-all duration-300 ';
       if (done || i < state.stepIndex) cls += 'bg-emerald-500';
-      else if (i === state.stepIndex) cls += 'bg-indigo-500 ring-2 ring-indigo-400/50 scale-105';
+      else if (!overview && i === state.stepIndex) cls += 'bg-indigo-500 ring-2 ring-indigo-400/50 scale-105';
       else cls += 'bg-slate-700/80';
       el.className = cls;
     });
@@ -463,7 +515,7 @@
     if (state.phase === 'done') {
       els.statusDot.className = 'w-2 h-2 rounded-full bg-indigo-400';
       els.statusText.textContent = 'Finished';
-    } else if (state.workoutStart != null) {
+    } else if (state.workoutStart != null && state.phase !== 'overview') {
       els.statusDot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
       els.statusText.textContent = 'In Progress';
     } else {
@@ -472,13 +524,42 @@
     }
   }
 
+  function renderOverview() {
+    const steps = list();
+    const est = estimateTotalSeconds(state.restDuration);
+
+    els.overviewCount.textContent = `${steps.length} step${steps.length === 1 ? '' : 's'}`;
+    els.overviewEstimate.textContent = '≈ ' + formatEstimate(est);
+
+    els.overviewList.replaceChildren(...steps.map((s, i) => {
+      const li = document.createElement('li');
+      li.className = 'flex items-center gap-2 text-sm py-1.5 px-2 rounded-lg hover:bg-slate-900/60';
+
+      const num = document.createElement('span');
+      num.className = 'w-5 h-5 rounded-md bg-slate-900 border border-slate-700 text-[10px] font-bold text-slate-400 flex items-center justify-center shrink-0';
+      num.textContent = String(i + 1);
+
+      const name = document.createElement('span');
+      name.className = 'text-slate-200 font-medium truncate flex-1';
+      name.textContent = s.name;
+
+      const target = document.createElement('span');
+      target.className = 'text-amber-400 text-xs font-bold whitespace-nowrap';
+      target.textContent = s.reps;
+
+      li.append(num, name, target);
+      return li;
+    }));
+  }
+
   function mainButtonLabel() {
     const s = step();
     switch (state.phase) {
-      case 'done':   return 'Restart Routine';
-      case 'rest':   return 'Resting… (tap to skip)';
-      case 'timer':  return 'Pause Timer';
-      case 'paused': return 'Resume Timer';
+      case 'overview': return 'Start Workout';
+      case 'done':     return 'Restart Routine';
+      case 'rest':     return 'Resting… (tap to skip)';
+      case 'timer':    return 'Pause Timer';
+      case 'paused':   return 'Resume Timer';
       default: {
         if (s.type === 'timer') {
           return state.workoutStart ? 'Start Timer Hold' : 'Start Workout & Hold';
@@ -492,61 +573,85 @@
   function render() {
     const s = step();
     const next = list()[state.stepIndex + 1];
+    const inOverview = state.phase === 'overview';
+
+    els.overviewPanel.classList.toggle('hidden', !inOverview);
+    els.exerciseCard.classList.toggle('hidden', inOverview);
+    if (!inOverview) els.exerciseCard.classList.add('flex');
 
     els.mainTitle.textContent = ROUTINES[state.key].title;
     renderIndicators();
     renderStopwatch();
     renderStatus();
 
-    if (state.phase === 'done') {
-      els.badge.textContent = 'Complete';
-      els.title.textContent = 'Workout Completed!';
-      els.target.textContent = formatClock(state.elapsed);
-      els.type.textContent = 'Total Time';
-      els.desc.textContent = `Outstanding! You finished the entire routine in ${formatClock(state.elapsed)}.`;
-    } else if (state.phase === 'rest' && next) {
-      els.badge.textContent = `Resting · ${state.stepIndex + 1}/${list().length}`;
-      els.title.textContent = `Next: ${next.name}`;
-      els.target.textContent = next.reps;
-      els.type.textContent = 'Next Up';
-      els.desc.textContent = next.desc;
-    } else {
-      els.badge.textContent = `Step ${state.stepIndex + 1} of ${list().length}`;
-      els.title.textContent = s.name;
-      els.target.textContent = s.reps;
-      els.type.textContent = s.type === 'timer' ? 'Countdown' : 'Target Goal';
-      els.desc.textContent = s.desc;
-    }
-
-    if (state.phase === 'done') {
-      els.animLabel.textContent = 'Session complete';
+    if (inOverview) {
+      renderOverview();
+      els.animLabel.textContent = 'Ready to start';
       els.animDot.className = 'w-1.5 h-1.5 rounded-full bg-indigo-400';
-    } else if (state.phase === 'rest' && next) {
-      els.animLabel.textContent = `Preview: ${next.name}`;
-      els.animDot.className = 'w-1.5 h-1.5 rounded-full bg-amber-400 animate-ping';
+      els.timerBox.classList.add('hidden');
+      stopAnimation();
     } else {
-      els.animLabel.textContent = 'Live Form Guide';
-      els.animDot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping';
+      // Exercise header
+      if (state.phase === 'done') {
+        els.badge.textContent = 'Complete';
+        els.title.textContent = 'Workout Completed!';
+        els.target.textContent = formatClock(state.elapsed);
+        els.type.textContent = 'Total Time';
+        els.desc.textContent = `Outstanding! You finished the entire routine in ${formatClock(state.elapsed)}.`;
+      } else if (state.phase === 'rest' && next) {
+        els.badge.textContent = `Resting · ${state.stepIndex + 1}/${list().length}`;
+        els.title.textContent = `Next: ${next.name}`;
+        els.target.textContent = next.reps;
+        els.type.textContent = 'Next Up';
+        els.desc.textContent = next.desc;
+      } else {
+        els.badge.textContent = `Step ${state.stepIndex + 1} of ${list().length}`;
+        els.title.textContent = s.name;
+        els.target.textContent = s.reps;
+        els.type.textContent = s.type === 'timer' ? 'Countdown' : 'Target Goal';
+        els.desc.textContent = s.desc;
+      }
+
+      // Animation label
+      if (state.phase === 'done') {
+        els.animLabel.textContent = 'Session complete';
+        els.animDot.className = 'w-1.5 h-1.5 rounded-full bg-indigo-400';
+      } else if (state.phase === 'rest' && next) {
+        els.animLabel.textContent = `Preview: ${next.name}`;
+        els.animDot.className = 'w-1.5 h-1.5 rounded-full bg-amber-400 animate-ping';
+      } else {
+        els.animLabel.textContent = 'Live Form Guide';
+        els.animDot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping';
+      }
+
+      // Timer ring
+      const showTimer =
+        state.phase === 'timer' || state.phase === 'paused' || state.phase === 'rest' ||
+        (state.phase === 'idle' && s.type === 'timer');
+      els.timerBox.classList.toggle('hidden', !showTimer);
+      if (showTimer) renderTimer();
+
+      // Canvas
+      if (state.phase === 'done') stopAnimation();
+      else setAnimation(state.phase === 'rest' && next ? next.name : s.name);
     }
 
-    const showTimer =
-      state.phase === 'timer' || state.phase === 'paused' || state.phase === 'rest' ||
-      (state.phase === 'idle' && s.type === 'timer');
-    els.timerBox.classList.toggle('hidden', !showTimer);
-    if (showTimer) renderTimer();
-
+    // Buttons
     els.mainBtnText.textContent = mainButtonLabel();
     els.skipBtn.disabled = state.phase !== 'rest';
-    els.prevBtn.disabled = state.phase === 'done' || state.stepIndex === 0;
-
-    if (state.phase === 'done') stopAnimation();
-    else setAnimation(state.phase === 'rest' && next ? next.name : s.name);
+    els.prevBtn.disabled = inOverview || state.phase === 'done' || state.stepIndex === 0;
   }
 
   /* ------------------------------------------------------------- actions */
 
   function handleMainAction() {
     unlockAudio();
+
+    if (state.phase === 'overview') {
+      startWorkout();
+      goToStep(0);
+      return;
+    }
 
     switch (state.phase) {
       case 'done':   return resetWorkout();
@@ -561,12 +666,12 @@
   }
 
   function previousStep() {
-    if (state.phase === 'done' || state.stepIndex === 0) return;
+    if (state.phase === 'overview' || state.phase === 'done' || state.stepIndex === 0) return;
     state.deadline = null;
     goToStep(state.stepIndex - 1);
   }
 
-  /* -------------------------------------------------------- canvas anim */
+  /* --------------------------------------------------------- canvas anim */
 
   let animId = null;
   let animName = null;
