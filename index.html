@@ -3,7 +3,10 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Workout Routine App</title>
+  <meta name="theme-color" content="#0f172a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Pyramid Timer</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -54,13 +57,13 @@
         <svg class="w-3.5 h-3.5 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
         </svg>
-        <span id="global-stopwatch">00:00</span>
+        <span id="global-stopwatch" aria-live="polite">00:00</span>
       </div>
     </div>
 
     <div class="flex items-center justify-center space-x-2 mt-1" aria-live="polite">
       <span id="workout-status-dot" class="w-2 h-2 rounded-full bg-slate-400"></span>
-      <span id="workout-status-text" class="text-xs font-semibold uppercase tracking-wider text-slate-400">Ready</span>
+      <span id="workout-status-text" class="text-xs font-semibold uppercase tracking-wider text-slate-400" aria-live="polite">Ready</span>
     </div>
     <h1 id="routine-main-title" class="text-2xl font-extrabold gradient-text mt-1">6-Step Morning Routine</h1>
 
@@ -122,7 +125,7 @@
           <circle class="text-slate-700" stroke-width="6" stroke="currentColor" fill="transparent" r="42" cx="50" cy="50"/>
           <circle id="progress-ring" class="text-indigo-500 progress-ring-circle" stroke-width="6" stroke-dashoffset="0" stroke-linecap="round" stroke="currentColor" fill="transparent" r="42" cx="50" cy="50"/>
         </svg>
-        <span id="timer-text" class="absolute text-2xl font-bold text-white tracking-tight">00:30</span>
+        <span id="timer-text" class="absolute text-2xl font-bold text-white tracking-tight" aria-live="assertive">00:30</span>
       </div>
     </section>
   </main>
@@ -177,7 +180,7 @@
         { name: 'Standing High-Cable Row', reps: '3 SETS x 10-12', desc: 'Setup: Pulley high + D-Handles/EZ-Bar | Pull down/back to chest, drive elbows down.', type: 'reps' },
         { name: 'Triceps Rope Pushdowns', reps: '3 SETS x 12-15', desc: 'Setup: Pulley high + Rope | Extend downwards, spread rope ends apart at bottom.', type: 'reps' },
         { name: 'Cable Biceps Curls', reps: '3 SETS x 12-15', desc: 'Setup: Pulley low + EZ-Bar/D-Handles | Curl upwards with elbows locked at sides.', type: 'reps' },
-        { name: 'Pull-ups / V-Taper Hold', reps: '3 SETS to Near Failure', desc: 'Setup: Top handles with blue grips | Pull chest to handles to widen back & V-taper.', type: 'reps' }
+        { name: 'Pull-ups / V-Taper Hold', reps: '3 SETS to Near Failure', seconds: 150, desc: 'Setup: Top handles with blue grips | Pull chest to handles to widen back & V-taper.', type: 'reps' }
       ]
     }
   };
@@ -195,6 +198,50 @@
     remaining: 0,
     total: 0
   };
+
+  /* ----------------------------------------------------------- persistence */
+
+  const SAVE_KEY = 'pyrami…e-v1';
+  const MAX_AGE_MS = 12 * 60 * 60 * 1000;   // 12 小时以前的存档不再恢复
+
+  function saveState() {
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify({
+        key: state.key,
+        stepIndex: state.stepIndex,
+        phase: state.phase,
+        restDuration: state.restDuration,
+        workoutStart: state.workoutStart,
+        elapsed: state.elapsed,
+        deadline: state.deadline,
+        remaining: state.remaining,
+        total: state.total,
+        savedAt: Date.now()
+      }));
+    } catch (err) {
+      /* 隐私模式或配额不足时静默降级，不影响正常训练 */
+    }
+  }
+
+  function loadState() {
+    let d = null;
+    try { d = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch (err) { return false; }
+    if (!d || !ROUTINES[d.key]) return false;
+    if (Date.now() - (d.savedAt || 0) > MAX_AGE_MS) return false;
+    if (d.phase === 'overview' || d.phase === 'done') return false;
+
+    const maxIndex = ROUTINES[d.key].routine.length - 1;
+    state.key = d.key;
+    state.stepIndex = Math.min(Math.max(d.stepIndex | 0, 0), maxIndex);
+    state.phase = d.phase;
+    state.restDuration = d.restDuration || 10;
+    state.workoutStart = d.workoutStart;
+    state.elapsed = d.elapsed || 0;
+    state.deadline = d.deadline;
+    state.remaining = d.remaining || 0;
+    state.total = d.total || 0;
+    return true;
+  }
 
   const list = () => ROUTINES[state.key].routine;
   const step = () => list()[state.stepIndex];
@@ -270,6 +317,7 @@
 
   function workSecondsFor(s) {
     if (s.type === 'timer') return s.duration;
+    if (typeof s.seconds === 'number') return s.seconds;
     const setsMatch = /(\d+)\s*SETS?/i.exec(s.reps);
     const repRange  = /(\d+)(?:\s*-\s*(\d+))?\s*REPS?/i.exec(s.reps);
     const sets = setsMatch ? Number(setsMatch[1]) : 1;
@@ -299,6 +347,7 @@
   }
 
   function beep() {
+    if (navigator.vibrate) { try { navigator.vibrate([150, 80, 150]); } catch (err) {} }
     if (!audioCtx || audioCtx.state !== 'running') return;
     const now = audioCtx.currentTime;
     const osc = audioCtx.createOscillator();
@@ -335,6 +384,7 @@
       if (e !== state.elapsed) {
         state.elapsed = e;
         renderStopwatch();
+        saveState();
       }
     }
 
@@ -343,6 +393,7 @@
       if (rem !== state.remaining) {
         state.remaining = rem;
         renderTimer();
+        saveState();
       }
       if (rem <= 0) {
         state.deadline = null;
@@ -640,6 +691,7 @@
     els.mainBtnText.textContent = mainButtonLabel();
     els.skipBtn.disabled = state.phase !== 'rest';
     els.prevBtn.disabled = inOverview || state.phase === 'done' || state.stepIndex === 0;
+    saveState();
   }
 
   /* ------------------------------------------------------------- actions */
@@ -975,8 +1027,21 @@
     btn.addEventListener('click', () => setRestDuration(Number(btn.dataset.rest)));
   });
 
+  loadState();
+  els.selector.value = state.key;
+  document.querySelectorAll('[data-rest]').forEach(btn => {
+    const on = Number(btn.dataset.rest) === state.restDuration;
+    btn.classList.toggle('rest-pill-active', on);
+    btn.setAttribute('aria-pressed', String(on));
+  });
   buildIndicators();
+  if (state.phase === 'timer' || state.phase === 'rest' || state.workoutStart != null) ensureTicker();
   render();
+
+  // 手机切到后台再回来时，浏览器会节流定时器；这里立刻校准一次
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) { tick(); render(); }
+  });
 })();
 </script>
 </body>
